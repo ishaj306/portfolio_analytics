@@ -1,14 +1,9 @@
 // Generate plausible demo data so you can see the dashboard before the real
-// site starts sending events. Safe to run repeatedly; delete data/events.jsonl
+// site starts sending events. Safe to run repeatedly; delete data/local.db
 // to start clean.  Run:  npm run seed
 
-import { join, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { createStore } from './lib/store.js'
+import { append } from './lib/store.js'
 import { deviceFromUA, sourceFromReferrer } from './lib/enrich.js'
-
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const store = createStore(join(__dirname, 'data', 'events.jsonl'))
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)]
 const weighted = (pairs) => {
@@ -36,8 +31,6 @@ const UAS = [
 ]
 const COUNTRIES = [['IN', 10], ['US', 4], ['GB', 2], ['DE', 1], ['AE', 1], ['CA', 1]]
 
-const store_append = async (evt) => store.append(evt)
-
 async function run() {
   const now = Date.now()
   let n = 0
@@ -53,7 +46,7 @@ async function run() {
       const device = deviceFromUA(ua)
 
       const emit = async (type, path, extra = {}) => {
-        await store_append({
+        await append({
           t: new Date(base + Object.keys(extra).length * 1000 + n * 37).toISOString(),
           type,
           visitorId: vid,
@@ -82,7 +75,7 @@ async function run() {
       if (Math.random() < 0.18) await emit('resume_download', '/', { label: 'drive.google.com/resume' })
     }
   }
-  console.log(`Seeded ${n} events across 30 days into data/events.jsonl`)
+  console.log(`Seeded ${n} events across 30 days into the analytics database`)
 }
 
 run()

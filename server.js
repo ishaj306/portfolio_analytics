@@ -9,7 +9,7 @@ import http from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, extname, normalize } from 'node:path'
-import { createStore } from './lib/store.js'
+import { append, readAll } from './lib/store.js'
 import { aggregate } from './lib/aggregate.js'
 import { deviceFromUA, sourceFromReferrer, countryFromHeaders } from './lib/enrich.js'
 
@@ -19,8 +19,6 @@ const SELF_HOSTS = (process.env.SELF_HOSTS || 'isha-gold.vercel.app,isha.vercel.
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean)
-
-const store = createStore(join(__dirname, 'data', 'events.jsonl'))
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -64,7 +62,7 @@ async function handleCollect(req, res) {
         referrerHost: host,
         country: countryFromHeaders(req.headers),
       }
-      await store.append(evt)
+      await append(evt)
       res.writeHead(204)
       res.end()
     } catch {
@@ -79,7 +77,7 @@ const projectFrom = (path) => path.match(/\/projects\/([^/?#]+)/)?.[1]
 async function handleStats(req, res, url) {
   cors(res)
   const days = Math.min(365, Math.max(1, parseInt(url.searchParams.get('days') || '30', 10)))
-  const events = await store.readAll()
+  const events = await readAll({ sinceMs: Date.now() - days * 86400000 })
   res.writeHead(200, { 'Content-Type': MIME['.json'] })
   res.end(JSON.stringify(aggregate(events, { days })))
 }

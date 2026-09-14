@@ -3,9 +3,9 @@
 A tiny, privacy-first analytics layer for the portfolio — so I can say, honestly,
 *"it isn't just pretty; I measure what people actually interact with."*
 
-No framework. No database engine. No dependencies. One Node file serving an
-ingest endpoint and an on-brand dashboard, with events stored as plain lines in a
-text file you can open and read.
+One small library (libSQL), a serverless ingest + stats API, and an on-brand
+dashboard. Runs locally against a SQLite **file** with zero setup, and deploys to
+**Vercel + Turso** (free) — the same code both places.
 
 ## What it measures
 
@@ -21,58 +21,60 @@ text file you can open and read.
 - No cookies. The only identifier is a random id kept in the visitor's own
   browser (`localStorage`), first-party and never shared across sites.
 - No raw IP addresses — country comes from the host platform's edge header
-  (Vercel / Cloudflare), computed upstream; the server never sees the IP.
+  (`x-vercel-ip-country`), computed upstream; the server never sees the IP.
 - No full user-agent stored — only a coarse device/browser class.
-- No third parties. Your data stays in `data/events.jsonl`.
+- No third parties. Your data lives in your own SQLite/Turso database.
 
-## Run it
+## Run locally
 
 ```bash
-npm run seed     # optional: fill with 30 days of demo data to see the dashboard
+npm install
+npm run seed     # optional: 30 days of demo data so the dashboard isn't empty
 npm start        # dashboard at http://localhost:4000
 ```
 
-`npm run dev` restarts on file changes. Change the port with `PORT=5000 npm start`.
+With no env vars set, it writes to a local SQLite file at `data/local.db`.
+`npm run dev` restarts on changes. Delete `data/local.db` to start clean.
 
 ## Connect it to the portfolio
 
-Add one line to the portfolio (e.g. in `app/layout.tsx`, inside `<body>`):
+Add one line to the portfolio (already wired in `app/layout.tsx`), then set
+`NEXT_PUBLIC_ANALYTICS_URL` to this service's URL. `track.js` auto-detects clicks
+by destination — GitHub links, the resume link, and any `/projects/<slug>` link —
+so no per-link wiring is needed. For anything custom, add `data-ev="event_name"`.
 
-```html
-<script defer src="http://localhost:4000/track.js"></script>
-```
+## Deploy to Vercel + Turso
 
-Once the analytics service is deployed, point it at the deployed host instead:
+1. **Create a Turso database** (free) at https://turso.tech and grab its URL + a token:
+   ```bash
+   turso db create isha-analytics
+   turso db show isha-analytics --url      # -> TURSO_DATABASE_URL
+   turso db tokens create isha-analytics   # -> TURSO_AUTH_TOKEN
+   ```
+2. **Push this repo to GitHub**, then **import it into Vercel** as a new project.
+3. In Vercel → **Settings → Environment Variables**, add:
+   - `TURSO_DATABASE_URL` — from step 1
+   - `TURSO_AUTH_TOKEN` — from step 1
+   - `SELF_HOSTS` — your portfolio domain(s), e.g. `isha-gold.vercel.app`
+4. **Deploy.** The dashboard is at the project's URL; `POST /api/collect` and
+   `GET /api/stats` are the serverless functions.
+5. Back in the **portfolio's** Vercel project, set
+   `NEXT_PUBLIC_ANALYTICS_URL = https://<this-project>.vercel.app` and redeploy.
 
-```html
-<script defer src="https://YOUR-ANALYTICS-HOST/track.js" data-endpoint="https://YOUR-ANALYTICS-HOST"></script>
-```
-
-`track.js` auto-detects clicks by destination — GitHub links, the resume link,
-and any `/projects/<slug>` link — so no per-link wiring is needed. For anything
-custom, add `data-ev="event_name"` to an element.
-
-## Deploying
-
-The store writes to a local file, so host it somewhere with a persistent disk and
-a long-running process — **Render, Railway, Fly.io, or any small VPS** all work
-with zero changes (`npm start`).
-
-On a **serverless** host (like Vercel) the filesystem is ephemeral, so swap
-`lib/store.js` for a real store — its whole surface is just `append(evt)` and
-`readAll()`, so a Postgres or SQLite (e.g. Turso) version is a few lines. Set
-`SELF_HOSTS` to your portfolio domains so internal navigation isn't counted as a
-referral.
+The table is created automatically on first write — no migration step.
 
 ## Files
 
 ```
-server.js            HTTP server: /api/collect, /api/stats, static dashboard
+api/collect.js       serverless ingest (POST)  — Vercel
+api/stats.js         serverless stats (GET)     — Vercel
+server.js            local dev server (same routes, for `npm start`)
+lib/store.js         libSQL/Turso store — append() / readAll()
 lib/enrich.js        device / referrer-source / country derivation
-lib/store.js         the append-only JSONL store (swap this to scale)
 lib/aggregate.js     events -> dashboard numbers (pure function)
 public/index.html    the dashboard
 public/dashboard.js  dashboard rendering
 public/track.js      the ~1 KB snippet that lives on the portfolio
+vercel.json          serves the dashboard at / on Vercel
 seed.js              optional demo-data generator
 ```
