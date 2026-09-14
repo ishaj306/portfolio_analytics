@@ -14,15 +14,30 @@ export default async function handler(req, res) {
     res.status(200).send(JSON.stringify(aggregate(events, { days })))
   } catch (e) {
     // Add ?debug=1 to see the real error instead of Vercel's generic 500.
+    // Decodes only the token's public JWT claims (never the signature/secret)
+    // to compare the token against the URL — the classic 401 mismatch.
     if (req.query && req.query.debug) {
+      const url = process.env.TURSO_DATABASE_URL || ''
+      const token = process.env.TURSO_AUTH_TOKEN || ''
+      let urlHost = ''
+      try {
+        urlHost = new URL(url.replace(/^libsql:/i, 'https:')).host
+      } catch {}
+      const parts = token.split('.')
+      let claims = null
+      try {
+        claims = JSON.parse(Buffer.from(parts[1] || '', 'base64url').toString('utf8'))
+      } catch {}
+      const now = Math.floor(Date.now() / 1000)
       res.setHeader('Content-Type', 'application/json; charset=utf-8')
       res.status(500).send(
         JSON.stringify({
           error: String(e && e.message),
-          hasUrl: Boolean(process.env.TURSO_DATABASE_URL),
-          hasToken: Boolean(process.env.TURSO_AUTH_TOKEN),
-          urlScheme: (process.env.TURSO_DATABASE_URL || '').split(':')[0] || null,
-          stack: String((e && e.stack) || '').split('\n').slice(0, 5),
+          urlHost,
+          tokenLen: token.length,
+          tokenParts: parts.length, // 3 = a JWT (a DB token); other = wrong type
+          tokenClaims: claims, // exp / iat / permissions / db, no secret
+          tokenExpired: claims?.exp ? claims.exp < now : null,
         })
       )
     } else {
