@@ -42,6 +42,7 @@ const str = (v, n) => (v == null ? '' : String(v).slice(0, n))
 async function handleCollect(req, res) {
   cors(res)
   let body = ''
+  req.on('error', () => {}) // a torn/aborted request must not crash the server
   req.on('data', (c) => {
     body += c
     if (body.length > 10_000) req.destroy() // ignore anything absurd
@@ -103,7 +104,7 @@ async function serveStatic(url, res) {
   }
 }
 
-const server = http.createServer(async (req, res) => {
+async function route(req, res) {
   const url = new URL(req.url, `http://${req.headers.host}`)
   if (req.method === 'OPTIONS') {
     cors(res)
@@ -113,7 +114,25 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/collect' && req.method === 'POST') return handleCollect(req, res)
   if (url.pathname === '/api/stats' && req.method === 'GET') return handleStats(req, res, url)
   return serveStatic(url, res)
+}
+
+const server = http.createServer((req, res) => {
+  // Any error in a single request is logged and answered with a 500 — never
+  // allowed to take down the whole process.
+  Promise.resolve()
+    .then(() => route(req, res))
+    .catch((err) => {
+      console.error('request error:', err)
+      try {
+        if (!res.headersSent) res.writeHead(500)
+        if (!res.writableEnded) res.end()
+      } catch {}
+    })
 })
+
+// Last line of defence: a stray rejection or throw must not exit the server.
+process.on('unhandledRejection', (err) => console.error('unhandledRejection:', err))
+process.on('uncaughtException', (err) => console.error('uncaughtException:', err))
 
 server.listen(PORT, () => {
   console.log(`\n  ▲ portfolio-analytics`)
