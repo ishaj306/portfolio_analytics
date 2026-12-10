@@ -5,6 +5,15 @@ let days = 30
 const $ = (id) => document.getElementById(id)
 const fmt = (n) => (n ?? 0).toLocaleString()
 
+// Every name shown here (project slugs, referrer hosts, countries, …) comes from
+// the public, unauthenticated /api/collect endpoint, so it is attacker-controlled
+// and must be escaped before it goes into innerHTML.
+const esc = (s) =>
+  String(s ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+  )
+
 function kpi(n, label) {
   return `<div class="kpi"><div class="n">${fmt(n)}</div><div class="l">${label}</div></div>`
 }
@@ -15,7 +24,7 @@ function bars(rows, { pretty } = {}) {
   return rows
     .slice(0, 8)
     .map((r) => {
-      const name = pretty ? pretty(r.name) : r.name
+      const name = esc(pretty ? pretty(r.name) : r.name)
       const w = Math.max(3, Math.round((r.count / max) * 100))
       return `<div class="bar"><span class="name" title="${name}">${name}</span><span class="track"><span class="fill" style="width:${w}%"></span></span><span class="c">${fmt(
         r.count
@@ -71,7 +80,7 @@ async function load() {
     kpi(t.resumeDownloads, 'Resume opens')
 
   $('feature').innerHTML = `<span class="label">Most-viewed project</span><span class="val">${
-    d.mostViewed ? prettySlug(d.mostViewed) : '—'
+    d.mostViewed ? esc(prettySlug(d.mostViewed)) : '—'
   }</span>`
 
   $('spark').innerHTML = sparkline(d.timeline)
@@ -82,7 +91,7 @@ async function load() {
   $('browsers').innerHTML = bars(d.browsers)
   $('geography').innerHTML = bars(d.geography)
 
-  $('foot').innerHTML = `Range: last ${d.rangeDays} days · ${fmt(
+  $('foot').innerHTML = `Range: last ${esc(d.rangeDays)} days · ${fmt(
     d.totalEvents
   )} events recorded. Privacy by design — a random first-party id per browser, coarse device class, referrer host, and country only. Drop <code>track.js</code> on the portfolio to start collecting.`
 }
