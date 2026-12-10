@@ -36,6 +36,24 @@ npm start        # dashboard at http://localhost:4000
 With no env vars set, it writes to a local SQLite file at `data/local.db`.
 `npm run dev` restarts on changes. Delete `data/local.db` to start clean.
 
+## Tests
+
+```bash
+npm test         # node:test — no extra dependencies
+```
+
+Covers the aggregation, enrichment and parameter parsing, the libSQL store
+(against a throwaway local file), the `/api/stats` error path, and that the
+dashboard HTML-escapes everything that comes from `/api/collect`. CI runs the
+suite plus `npm audit --omit=dev` on every push and pull request.
+
+## Troubleshooting
+
+If `/api/stats` returns a 500 on Vercel, open **Vercel → Logs** for the
+function: the error message is logged there. The public response is
+intentionally a bare 500 and never echoes database URLs, token details or
+error text.
+
 ## Connect it to the portfolio
 
 Add one line to the portfolio (already wired in `app/layout.tsx`), then set
@@ -72,9 +90,11 @@ server.js            local dev server (same routes, for `npm start`)
 lib/store.js         libSQL/Turso store — append() / readAll()
 lib/enrich.js        device / referrer-source / country derivation
 lib/aggregate.js     events -> dashboard numbers (pure function)
+lib/params.js        shared ?days= parsing
 public/index.html    the dashboard
 public/dashboard.js  dashboard rendering
 public/track.js      the ~1 KB snippet that lives on the portfolio
 vercel.json          serves the dashboard at / on Vercel
 seed.js              optional demo-data generator
+test/                node:test suite (`npm test`)
 ```
