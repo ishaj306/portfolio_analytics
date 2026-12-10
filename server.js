@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, join, extname, normalize } from 'node:path'
 import { append, readAll } from './lib/store.js'
 import { aggregate } from './lib/aggregate.js'
+import { parseDays } from './lib/params.js'
 import { deviceFromUA, sourceFromReferrer, countryFromHeaders } from './lib/enrich.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -76,7 +77,7 @@ const projectFrom = (path) => path.match(/\/projects\/([^/?#]+)/)?.[1]
 
 async function handleStats(req, res, url) {
   cors(res)
-  const days = Math.min(365, Math.max(1, parseInt(url.searchParams.get('days') || '30', 10)))
+  const days = parseDays(url.searchParams.get('days'))
   const events = await readAll({ sinceMs: Date.now() - days * 86400000 })
   res.writeHead(200, { 'Content-Type': MIME['.json'] })
   res.end(JSON.stringify(aggregate(events, { days })))
